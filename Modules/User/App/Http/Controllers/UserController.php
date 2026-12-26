@@ -35,45 +35,39 @@ public function index(Request $request)
         })
         ->when($request->filled('employee_type'), fn ($query) => $query->where('employee_type', $request->input('employee_type')))
         ->when($request->has('is_active') && $request->input('is_active') !== '', fn ($query) => $query->where('is_active', filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN)))
+        ->when($request->filled('role'), fn ($query) => $query->whereHas('roles', fn ($roles) => $roles->where('name', $request->input('role'))))
         ->latest('id')
-        ->get();
+        ->paginate($perPage);
 
-    $statutes = User::employeeStatutesFor($users->pluck('personnel_code')->all());
-    $rows = $users->map(function (User $user) use ($statutes) {
-        $position = User::formatEmployeePosition($statutes[(string) $user->personnel_code] ?? null);
-        if (!$position) {
-            return null;
-        }
+    $data = $users->getCollection()->map(fn (User $user) => [
+        'id' => $user->id,
+        'name' => $user->name,
+        'mobile' => $user->mobile,
+        'national_code' => $user->national_code,
+        'personnel_code' => $user->personnel_code,
+        'email' => $user->email,
+        'employee_type' => $user->employee_type,
+        'is_active' => (bool) $user->is_active,
+        'created_at' => $user->created_at,
+        'roles' => $user->roles->map(fn ($role) => [
+            'id' => $role->id,
+            'name' => $role->name,
+        ])->values(),
+        // Organizational details are optional and must not hide core users
+        // when the external HR source has no matching personnel record.
+        'post_title' => null,
+        'job_title' => null,
+        'unit' => null,
+        'unit_title' => null,
+    ])->values();
 
-        return [
-            'id' => $user->id,
-            'personnel_code' => $user->personnel_code,
-            'post_title' => $position->post_title,
-            'job_title' => $position->job_title,
-            'unit' => $position->unit,
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'mobile' => $user->mobile,
-                'national_code' => $user->national_code,
-                'personnel_code' => $user->personnel_code,
-                'email' => $user->email,
-                'employee_type' => $user->employee_type,
-                'is_active' => (bool) $user->is_active,
-                'roles' => $user->roles->map(fn ($role) => ['id' => $role->id, 'name' => $role->name])->values(),
-            ],
-        ];
-    })->filter()->filter(function (array $row) use ($request, $search) {
-        if ($request->filled('unit_id') && (string) ($row['unit']->id ?? '') !== (string) $request->input('unit_id')) {
-            return false;
-        }
-
-        return $search === ''
-            || stripos((string) $row['post_title'], $search) !== false
-            || stripos((string) $row['job_title'], $search) !== false;
-    })->values();
-
-    return response()->json($this->paginateRows($rows, $request, $perPage));
+    return response()->json([
+        'data' => $data,
+        'current_page' => $users->currentPage(),
+        'per_page' => $users->perPage(),
+        'total' => $users->total(),
+        'last_page' => $users->lastPage(),
+    ]);
 }
 
     public function store(Request $request)

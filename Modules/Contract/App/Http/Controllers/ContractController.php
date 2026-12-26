@@ -6,8 +6,10 @@ namespace Modules\Contract\App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Contract\App\Models\Contract;
 use Modules\Contract\App\Http\Requests\StoreContractRequest;
+use Modules\Project\App\Models\Project;
 use Modules\Contract\Transformers\ContractResource;
 use Modules\WBS\App\Models\WbsItem;
 
@@ -48,6 +50,15 @@ class ContractController extends Controller
             unset($data['wbs_items']);
 
             // ایجاد قرارداد
+            $project = Project::query()
+                ->lockForUpdate()
+                ->findOrFail($data['project_id']);
+
+            $this->ensureWithinProjectBudget(
+                $project,
+                (int) round((float) $data['amount'] * 100)
+            );
+
             $data['created_by'] = $request->user()->id;
             $contract = Contract::create($data);
 
@@ -87,6 +98,7 @@ class ContractController extends Controller
     public function update(Request $request, Contract $contract)
     {
         return DB::transaction(function () use ($request, $contract) {
+            $contract = Contract::query()->lockForUpdate()->findOrFail($contract->id);
             $data = $request->validate([
                 'contractor_id' => 'sometimes|exists:contractors,id',
                 'contract_number' => 'nullable|string|max:50|unique:contracts,contract_number,' . $contract->id,
@@ -108,6 +120,16 @@ class ContractController extends Controller
 
             $wbsItems = $data['wbs_items'] ?? null;
             unset($data['wbs_items']);
+
+            $project = Project::query()
+                ->lockForUpdate()
+                ->findOrFail($contract->project_id);
+
+            $this->ensureWithinProjectBudget(
+                $project,
+                (int) round((float) ($data['amount'] ?? $contract->amount) * 100),
+                $contract->id
+            );
 
             $contract->update($data);
 
@@ -135,6 +157,26 @@ class ContractController extends Controller
     /**
      * حذف قرارداد
      */
+    private function ensureWithinProjectBudget(Project $project, int $amountCents, ?int $exceptContractId = null): void
+    {
+        $contractedCents = (int) round(
+            (float) Contract::query()
+                ->where('project_id', $project->id)
+                ->when($exceptContractId, fn ($query) => $query->where('id', '<>', $exceptContractId))
+                ->sum('amount') * 100
+        );
+        $projectLimitCents = (int) round((float) $project->total_budget * 100);
+
+        if ($contractedCents + $amountCents > $projectLimitCents) {
+            $availableCents = max(0, $projectLimitCents - $contractedCents);
+            $availableAmount = number_format($availableCents / 100, 2, '.', ',');
+
+            throw ValidationException::withMessages([
+                'amount' => "مجموع مبلغ قراردادهای پروژه از بودجه کل پروژه بیشتر می‌شود. حداکثر مبلغ قابل ثبت در حال حاضر {$availableAmount} ریال است.",
+            ]);
+        }
+    }
+
     public function destroy(Contract $contract)
     {
         if ($contract->status === 'active') {

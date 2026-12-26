@@ -4,7 +4,10 @@ namespace Modules\Budget\App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\Budget\App\Models\Budget;
+use Modules\Project\App\Models\Project;
 use Modules\Budget\Transformers\BudgetResource;
 
 class BudgetController extends Controller
@@ -30,8 +33,21 @@ class BudgetController extends Controller
             'fiscal_year'  => 'nullable|integer|min:1400|max:1420',
             'description'  => 'nullable|string',
         ]);
-        $data['used_amount'] = 0;
-        $budget = Budget::create($data);
+        $budget = DB::transaction(function () use ($data) {
+            $project = Project::query()
+                ->lockForUpdate()
+                ->findOrFail($data['project_id']);
+
+            $this->ensureWithinProjectBudget(
+                $project,
+                (int) round((float) $data['amount'] * 100)
+            );
+
+            $data['used_amount'] = 0;
+
+            return Budget::create($data);
+        });
+
         return new BudgetResource($budget);
     }
 
@@ -52,8 +68,47 @@ class BudgetController extends Controller
             'description'  => 'sometimes|nullable|string',
         ]);
 
-        $budget->update($data);
-        return new BudgetResource($budget->fresh());
+        $budget = DB::transaction(function () use ($budget, $data) {
+            $budget = Budget::query()->lockForUpdate()->findOrFail($budget->id);
+            $projectId = $data['project_id'] ?? $budget->project_id;
+            $amount = $data['amount'] ?? $budget->amount;
+
+            $project = Project::query()
+                ->lockForUpdate()
+                ->findOrFail($projectId);
+
+            $this->ensureWithinProjectBudget(
+                $project,
+                (int) round((float) $amount * 100),
+                $budget->project_id == $project->id ? $budget->id : null
+            );
+
+            $budget->update($data);
+
+            return $budget->fresh();
+        });
+
+        return new BudgetResource($budget);
+    }
+
+    private function ensureWithinProjectBudget(Project $project, int $amountCents, ?int $exceptBudgetId = null): void
+    {
+        $allocatedCents = (int) round(
+            (float) Budget::query()
+                ->where('project_id', $project->id)
+                ->when($exceptBudgetId, fn ($query) => $query->where('id', '<>', $exceptBudgetId))
+                ->sum('amount') * 100
+        );
+        $projectLimitCents = (int) round((float) $project->total_budget * 100);
+
+        if ($allocatedCents + $amountCents > $projectLimitCents) {
+            $availableCents = max(0, $projectLimitCents - $allocatedCents);
+            $availableAmount = number_format($availableCents / 100, 2, '.', ',');
+
+            throw ValidationException::withMessages([
+                'amount' => "مجموع بودجه‌های ثبت‌شده از بودجه کل پروژه بیشتر می‌شود. حداکثر مبلغ قابل ثبت در حال حاضر {$availableAmount} ریال است.",
+            ]);
+        }
     }
 
     public function destroy(Budget $budget)

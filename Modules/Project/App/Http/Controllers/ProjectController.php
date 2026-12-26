@@ -26,15 +26,31 @@ class ProjectController extends Controller
 
     public function formOptions(): JsonResponse
     {
-        return response()->json([
-            'companies' => \Modules\Company\App\Models\Company::query()
+        $companies = \Modules\Company\App\Models\Company::query()
                 ->orderBy('name')
-                ->get(['id', 'name']),
-            'managers' => User::query()
+                ->get(['id', 'name'])
+                ->map(fn ($company) => [
+                    'id' => (int) $company->id,
+                    'name' => (string) $company->name,
+                ])
+                ->values();
+
+        $managers = User::query()
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'name']),
-            'suggested_code' => $this->nextProjectCode(),
+                ->get(['id', 'name'])
+                ->map(fn (User $user) => [
+                    'id' => (int) $user->id,
+                    'name' => (string) $user->name,
+                ])
+                ->values();
+
+        return response()->json([
+            'data' => [
+                'companies' => $companies,
+                'managers' => $managers,
+                'suggested_code' => $this->nextProjectCode(),
+            ],
         ]);
     }
 
