@@ -15,15 +15,14 @@ class RolesAndPermissionsSeeder extends Seeder
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         // ساخت نقش‌ها
-        $adminRole = Role::create(['name' => 'admin']);
-        $hrRole = Role::create(['name' => 'hr_manager']);
-        $employeeRole = Role::create(['name' => 'employee']);
+        $adminRole = Role::create(['name' => 'super-admin']);
+
 
         // ساخت یک کاربر ادمین برای تست
         $adminUser = User::updateOrCreate(
             ['mobile' => '09138468543'],
             [
-                'name' => 'Super Admin',
+                'name' => 'محسن کریمی نسب',
                 'password' => Hash::make('password123') // رمز عبور
             ]
         );
