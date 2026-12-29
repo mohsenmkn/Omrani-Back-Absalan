@@ -6,7 +6,7 @@ namespace Modules\WBS\App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Auth\App\Models\User;
-use Modules\WBS\App;
+use Modules\Contract\App\Models\Contractor;
 
 class Task extends Model
 {
@@ -17,12 +17,14 @@ class Task extends Model
         'title',
         'description',
         'assigned_to',
+        'contractor_id',
         'start_date',
         'due_date',
         'completed_at',
         'priority',
         'status',
         'progress_percent',
+        'target_quantity',
         'estimated_hours',
         'actual_hours',
         'notes',
@@ -33,6 +35,7 @@ class Task extends Model
         'due_date' => 'date',
         'completed_at' => 'datetime',
         'progress_percent' => 'decimal:2',
+        'target_quantity' => 'decimal:3',
     ];
 
     // Relations
@@ -44,6 +47,16 @@ class Task extends Model
     public function assignedUser()
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    public function contractor()
+    {
+        return $this->belongsTo(Contractor::class);
+    }
+
+    public function progressEntries()
+    {
+        return $this->hasMany(TaskProgressEntry::class);
     }
 
     public function assignees()

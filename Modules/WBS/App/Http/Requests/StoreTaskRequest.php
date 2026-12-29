@@ -17,6 +17,8 @@ class StoreTaskRequest extends FormRequest
             'title'            => 'required|string|max:255',
             'description'      => 'nullable|string',
             'assigned_to'      => 'nullable|exists:users,id',
+            'contractor_id'    => 'nullable|exists:contractors,id',
+            'target_quantity'  => 'required|numeric|decimal:0,3|gt:0',
             'start_date'       => 'nullable|date',
             'due_date'         => 'nullable|date|after_or_equal:start_date',
             'priority'         => 'required|in:low,medium,high,critical',

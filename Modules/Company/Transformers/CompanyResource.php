@@ -22,7 +22,7 @@ class CompanyResource extends JsonResource
             'logo'                => $this->logo,
             'is_active'           => $this->is_active,
             'projects_count'      => $this->whenCounted('projects'),
-            'created_at'          => $this->created_at->toDateTimeString(),
+            'created_at'          => $this->created_at?->toDateTimeString(),
         ];
     }
 }
