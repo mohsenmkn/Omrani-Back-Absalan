@@ -111,11 +111,9 @@ class AuthService
             "mobile" => $mobile,
             "method" => "sms",
             "provider" => 1747285713,
-            "templateID" => 22855,
+            "templateID" => 16860,
             "params" => [
                 $code,
-                "راه پیام",
-                "msgway.com"
 
             ]
         ];
